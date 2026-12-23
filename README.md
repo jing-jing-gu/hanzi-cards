@@ -65,9 +65,10 @@ How close the sound has to be depends on the **Matching** setting on the dashboa
 |---|---|
 | Strict | the same syllable with the same tone |
 | Normal | the same syllable with any tone |
-| **Relaxed** (default) | any tone, plus sounds that regional accents commonly merge: initials z/zh, c/ch, s/sh, n/l, r/l and f/h; finals an/ang, en/eng, in/ing, ian/iang and uan/uang |
+| Relaxed | any tone, plus sounds that regional accents commonly merge: initials z/zh, c/ch, s/sh, n/l, r/l and f/h; finals an/ang, en/eng, in/ing, ian/iang and uan/uang |
+| **Forgiving** (default) | Relaxed, plus common child & foreign-learner confusions: b/p, d/t, g/k, j/q/z/c, x/s, ü/u, uo/o and er/e |
 
-The character itself always passes, at every level. The checker picks the strictest match it finds. When a pass relied on leniency, the feedback says so gently, for example "Counted! It sounded like shān, close to the standard sān". In stricter levels, near misses get a hint instead. The setting is saved per device. The old "Ignore tones" checkbox was off by default, so everyone now starts on Relaxed.
+The character itself always passes, at every level. The checker picks the strictest match it finds. When a pass relied on leniency, the feedback says so gently, for example "Counted! It sounded like shān, close to the standard sān". In stricter levels, near misses get a hint instead. The setting is saved per device. The old "Ignore tones" checkbox was off by default, so everyone now starts on Forgiving.
 
 The checker also maps digits the recogniser returns ("8" → 八). Latin-letter transcripts are ignored, because answers are spoken.
 

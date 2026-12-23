@@ -164,8 +164,25 @@ describe('practice sessions', () => {
     assert.equal(card.hanzi, '一');
     // 姨 is yí: same sound, different tone.
     assert.equal((await api.check(session.id, { charId: card.id, transcripts: ['姨'], strictness: 'strict' })).correct, false);
-    assert.equal((await api.check(session.id, { charId: card.id, transcripts: ['姨'] })).correct, true, 'relaxed by default');
+    assert.equal((await api.check(session.id, { charId: card.id, transcripts: ['姨'] })).correct, true, 'forgiving by default');
     const strict = await api.answer(session.id, { charId: card.id, transcripts: ['姨'], strictness: 'strict' });
     assert.deepEqual([strict.result.correct, strict.result.reason], [false, 'tone']);
+  });
+
+  it('supports offline self-assessed answers', async () => {
+    const api = backend();
+    await api.register('offline', 'secret123');
+    const { session } = await api.startSession(2);
+
+    const first = await api.next(session.id);
+    const ok = await api.answer(session.id, { charId: first.card.id, selfAssessed: true, correct: true });
+    assert.equal(ok.result.correct, true);
+    assert.equal(ok.result.matchType, 'self');
+
+    const second = await api.next(session.id);
+    const miss = await api.answer(session.id, { charId: second.card.id, selfAssessed: true, correct: false });
+    assert.equal(miss.result.correct, false);
+    assert.equal(miss.result.matchType, 'self');
+    assert.equal(miss.result.reason, 'self');
   });
 });

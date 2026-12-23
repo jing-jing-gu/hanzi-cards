@@ -87,6 +87,7 @@ function cardView(character, progress) {
     pinyin: character.pinyin,
     readings: character.readings,
     meaning: character.meaning,
+    words: character.words,
     isNew: !progress || progress.attempts === 0,
     box: progress?.box ?? 0,
     attempts: progress?.attempts ?? 0,
@@ -292,13 +293,22 @@ export function createBackend({ storage = createMemoryStorage(), now = () => Dat
       const data = load(user.id);
       const { practice, character } = currentCard(data, id, payload.charId);
       const candidates = candidatesFrom(payload);
-      if (!payload.skipped && !payload.timedOut && candidates.length === 0) {
+      if (!payload.skipped && !payload.timedOut && !payload.selfAssessed && candidates.length === 0) {
         throw new ApiError(400, 'No answer was provided.');
       }
 
       let result;
       if (payload.skipped) {
         result = { correct: false, matchType: 'skipped', heard: '', heardPinyin: '', reason: 'skipped' };
+      } else if (payload.selfAssessed) {
+        const correct = Boolean(payload.correct);
+        result = {
+          correct,
+          matchType: 'self',
+          heard: '',
+          heardPinyin: '',
+          reason: correct ? null : 'self',
+        };
       } else if (candidates.length === 0) {
         result = { correct: false, matchType: 'timeout', heard: '', heardPinyin: '', reason: 'timeout' };
       } else {

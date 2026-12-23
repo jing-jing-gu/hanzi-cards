@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { DEFAULT_STRICTNESS, checkPronunciation, normalizeStrictness } from '../public/js/lib/checker.js';
 import { CHARACTERS } from '../public/js/lib/characters.js';
-import { accentKey, parseSyllable } from '../public/js/lib/pinyin.js';
+import { accentKey, forgivingKey, parseSyllable } from '../public/js/lib/pinyin.js';
 
 const ni = { hanzi: '你', pinyin: 'nǐ' };
 const ma = { hanzi: '妈', pinyin: 'mā' };
@@ -33,6 +33,20 @@ describe('accentKey', () => {
     for (const [a, b] of pairs) assert.equal(accentKey(a), accentKey(b), `${a} ~ ${b}`);
     for (const [a, b] of [['ba', 'pa'], ['ni', 'wo'], ['er', 'e'], ['dong', 'deng'], ['ji', 'qi']]) {
       assert.notEqual(accentKey(a), accentKey(b), `${a} ≁ ${b}`);
+    }
+  });
+});
+
+describe('forgivingKey', () => {
+  it('merges aspiration, palatal/sibilant, and learner vowel confusions', () => {
+    const pairs = [
+      ['ba', 'pa'], ['da', 'ta'], ['ge', 'ke'],
+      ['ji', 'qi'], ['qi', 'chi'], ['xi', 'shi'],
+      ['nv', 'nu'], ['lv', 'lu'], ['guo', 'go'], ['er', 'e'],
+    ];
+    for (const [a, b] of pairs) assert.equal(forgivingKey(a), forgivingKey(b), `${a} ~ ${b}`);
+    for (const [a, b] of [['ba', 'ma'], ['ni', 'wo'], ['mai', 'mei'], ['yi', 'er']]) {
+      assert.notEqual(forgivingKey(a), forgivingKey(b), `${a} ≁ ${b}`);
     }
   });
 });
@@ -98,10 +112,11 @@ describe('checkPronunciation', () => {
     assert.equal(checkPronunciation(ni, ['nǐ'], { strictness: 'relaxed' }).correct, false);
   });
 
-  it('defaults to relaxed matching and falls back to it for unknown levels', () => {
-    assert.equal(DEFAULT_STRICTNESS, 'relaxed');
-    assert.equal(normalizeStrictness('bogus'), 'relaxed');
+  it('defaults to forgiving matching and falls back to it for unknown levels', () => {
+    assert.equal(DEFAULT_STRICTNESS, 'forgiving');
+    assert.equal(normalizeStrictness('bogus'), 'forgiving');
     assert.equal(checkPronunciation({ hanzi: '是', pinyin: 'shì' }, ['四']).correct, true);
+    assert.equal(checkPronunciation({ hanzi: '爸', pinyin: 'bà' }, ['怕']).correct, true);
   });
 
   it('accepts each accent confusion only in relaxed mode', () => {
@@ -132,10 +147,33 @@ describe('checkPronunciation', () => {
     }
   });
 
-  it('still rejects sounds that are not accent confusions', () => {
-    assert.equal(checkPronunciation({ hanzi: '爸', pinyin: 'bà' }, ['怕']).correct, false, 'b ≠ p');
-    assert.equal(checkPronunciation({ hanzi: '是', pinyin: 'shì' }, ['二']).correct, false);
-    assert.equal(checkPronunciation(ni, ['我']).reason, 'mismatch');
+  it('accepts learner confusions only in forgiving mode', () => {
+    const cases = [
+      [{ hanzi: '爸', pinyin: 'bà' }, '怕', 'b / p'],
+      [{ hanzi: '大', pinyin: 'dà' }, '他', 'd / t'],
+      [{ hanzi: '哥', pinyin: 'gē' }, '科', 'g / k'],
+      [{ hanzi: '七', pinyin: 'qī' }, '吃', 'q / ch'],
+      [{ hanzi: '西', pinyin: 'xī' }, '师', 'x / sh'],
+      [{ hanzi: '女', pinyin: 'nǚ' }, '努', 'ü / u'],
+      [{ hanzi: '二', pinyin: 'èr' }, '饿', 'er / e'],
+    ];
+    for (const [target, heard, label] of cases) {
+      const forgiving = checkPronunciation(target, [heard], { strictness: 'forgiving' });
+      assert.equal(forgiving.correct, true, `forgiving: ${label}`);
+      assert.equal(forgiving.lenient, 'forgiving', label);
+      assert.equal(forgiving.matchedReading, target.pinyin, label);
+      for (const strictness of ['strict', 'normal', 'relaxed']) {
+        const r = checkPronunciation(target, [heard], { strictness });
+        assert.equal(r.correct, false, `${strictness}: ${label}`);
+        assert.equal(r.reason, 'forgiving', label);
+      }
+    }
+  });
+
+  it('still rejects sounds that are not accent or forgiving confusions', () => {
+    assert.equal(checkPronunciation({ hanzi: '爸', pinyin: 'bà' }, ['怕'], { strictness: 'relaxed' }).correct, false, 'b ≠ p in relaxed');
+    assert.equal(checkPronunciation({ hanzi: '是', pinyin: 'shì' }, ['二'], { strictness: 'forgiving' }).correct, false);
+    assert.equal(checkPronunciation(ni, ['我'], { strictness: 'forgiving' }).reason, 'mismatch');
   });
 
   it('prefers the strictest match and always accepts the character itself', () => {

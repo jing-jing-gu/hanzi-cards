@@ -16,6 +16,7 @@ const STRICTNESS_LABELS = {
   strict: 'Strict — exact tones',
   normal: 'Normal — any tone',
   relaxed: 'Relaxed — accent-friendly',
+  forgiving: 'Forgiving — kids & beginners',
 };
 
 // The old "Ignore tones" checkbox (hz.ignoreTones) was off by default; everyone now starts on the more forgiving default.
@@ -50,25 +51,19 @@ const ICONS = {
 
 const PRAISE = ['Nice!', 'Correct!', 'Great job!', 'Excellent!', '太好了!', 'Well said!'];
 
-// Hand-drawn panda (facing right, on all fours) that crawls along the session progress bar.
-const PANDA = `<svg class="panda" viewBox="0 0 44 32" aria-hidden="true">
-  <defs><clipPath id="panda-body-clip"><ellipse cx="19" cy="17" rx="13" ry="8.5"/></clipPath></defs>
-  <rect class="leg leg-b" x="12" y="18" width="5.5" height="10" rx="2.75" fill="#555"/>
-  <rect class="leg leg-a" x="28" y="18" width="5.5" height="10" rx="2.75" fill="#555"/>
-  <circle cx="6.6" cy="14.5" r="2.4" fill="#fff" stroke="#3c3c3c" stroke-width="1.2"/>
-  <ellipse cx="19" cy="17" rx="13" ry="8.5" fill="#fff" stroke="#3c3c3c" stroke-width="1.3"/>
-  <ellipse cx="27.5" cy="17" rx="5.5" ry="11" fill="#2b2b2b" clip-path="url(#panda-body-clip)"/>
-  <rect class="leg leg-a" x="8.5" y="19" width="5.5" height="10" rx="2.75" fill="#2b2b2b"/>
-  <rect class="leg leg-b" x="24.5" y="19" width="5.5" height="10" rx="2.75" fill="#2b2b2b"/>
-  <circle cx="29.5" cy="6" r="3.3" fill="#2b2b2b"/>
-  <circle cx="37.5" cy="5.6" r="3.3" fill="#2b2b2b"/>
-  <circle cx="34" cy="13" r="8.5" fill="#fff" stroke="#3c3c3c" stroke-width="1.3"/>
-  <ellipse cx="31.2" cy="12.6" rx="2.1" ry="2.8" fill="#2b2b2b" transform="rotate(20 31.2 12.6)"/>
-  <ellipse cx="37.2" cy="12.4" rx="2.4" ry="3.1" fill="#2b2b2b" transform="rotate(-22 37.2 12.4)"/>
-  <circle cx="31.6" cy="12.2" r="0.85" fill="#fff"/>
-  <circle cx="37.6" cy="11.9" r="0.95" fill="#fff"/>
-  <ellipse cx="39.6" cy="16.4" rx="1.5" ry="1.1" fill="#2b2b2b"/>
-  <circle cx="38" cy="18.6" r="1.3" fill="#ff9fb2" opacity="0.75"/>
+// Hand-drawn panda head that rides at the leading tip of the session progress bar.
+const PANDA = `<svg class="panda" viewBox="0 0 32 30" aria-hidden="true">
+  <circle cx="7.5" cy="7.5" r="4.5" fill="#2b2b2b"/>
+  <circle cx="24.5" cy="7.5" r="4.5" fill="#2b2b2b"/>
+  <circle cx="16" cy="17" r="11.5" fill="#fff" stroke="#3c3c3c" stroke-width="1.5"/>
+  <ellipse cx="11.5" cy="16" rx="2.7" ry="3.4" fill="#2b2b2b" transform="rotate(18 11.5 16)"/>
+  <ellipse cx="20.5" cy="16" rx="2.7" ry="3.4" fill="#2b2b2b" transform="rotate(-18 20.5 16)"/>
+  <circle cx="12.1" cy="15.2" r="1" fill="#fff"/>
+  <circle cx="20.9" cy="15.2" r="1" fill="#fff"/>
+  <ellipse cx="16" cy="19.5" rx="1.8" ry="1.2" fill="#2b2b2b"/>
+  <path d="M14.2 21.5 Q16 23 17.8 21.5" fill="none" stroke="#3c3c3c" stroke-width="1.2" stroke-linecap="round"/>
+  <circle cx="8.5" cy="19.8" r="1.7" fill="#ff9fb2" opacity="0.75"/>
+  <circle cx="23.5" cy="19.8" r="1.7" fill="#ff9fb2" opacity="0.75"/>
 </svg>`;
 
 function levelLabel(box) {
@@ -215,7 +210,7 @@ function renderHome() {
           <div class="chips" role="group" aria-label="Session length">
             ${SIZES.map((n) => `<button class="chip ${state.sessionSize === n ? 'on' : ''}" data-action="size" data-size="${n}">${n} cards</button>`).join('')}
           </div>
-          <button class="btn btn-primary btn-big" data-action="start" ${recognitionSupported ? '' : 'disabled'}>Start practice</button>
+          <button class="btn btn-primary btn-big" data-action="start">Start practice</button>
           <label class="toggle">
             <span>Matching</span>
             <select data-setting="strictness" aria-label="Pronunciation matching">
@@ -470,8 +465,22 @@ async function submitAnswer(payload) {
 
 function micBlock(p) {
   if (p.phase === 'feedback') return '';
+  if (p.phase === 'reveal') {
+    return `
+      <div class="answer-area">
+        <div class="mic-label">Did you say it right?</div>
+        <div class="self-check-actions">
+          <button class="btn btn-primary" data-action="self-ok">Got it</button>
+          <button class="btn btn-danger" data-action="self-miss">Missed it</button>
+        </div>
+      </div>`;
+  }
   if (!recognitionSupported) {
-    return `<div class="answer-area"><div class="notice warn" role="alert">${esc(speechErrorMessage('unsupported'))}</div></div>`;
+    return `
+      <div class="answer-area">
+        <button class="btn btn-secondary btn-big" data-action="reveal">Show answer</button>
+        <div class="notice warn" role="alert">${esc(speechErrorMessage('unsupported'))}</div>
+      </div>`;
   }
   const listening = p.phase === 'listening';
   const busy = p.phase !== 'ready';
@@ -485,7 +494,7 @@ function micBlock(p) {
         listening
           ? `<div class="countdown" aria-hidden="true"><div class="countdown-fill"></div></div>
              <div class="live-heard" lang="zh-CN" aria-live="polite"></div>`
-          : ''
+          : `<button class="btn btn-ghost btn-small" data-action="reveal" ${busy ? 'disabled' : ''}>Offline / no mic? Show answer</button>`
       }
       ${p.message ? `<div class="notice ${p.blocked ? 'warn' : ''}" role="alert">${esc(p.message)}</div>` : ''}
     </div>`;
@@ -496,14 +505,30 @@ function otherReadings(c) {
   return others.length ? `<div class="readings">also ${others.map(esc).join(' · ')}</div>` : '';
 }
 
+function exampleWords(c) {
+  if (!c.words) return '';
+  const entries = (c.readings ?? [])
+    .map((r) => [r, c.words[r]])
+    .filter(([, w]) => Boolean(w));
+  if (!entries.length) return '';
+  if (entries.length === 1 && c.readings.length === 1) {
+    return `<div class="words" lang="zh-CN">${esc(entries[0][1])}</div>`;
+  }
+  return `<div class="words" lang="zh-CN">${entries
+    .map(([r, w]) => `<span class="word-item"><span class="word-pinyin">${esc(r)}</span> ${esc(w)}</span>`)
+    .join('<span class="word-sep"> · </span>')}</div>`;
+}
+
 function feedbackTip(r) {
   const heard = `<b>${esc(r.heardSyllable)}</b>`;
   const standard = `<b>${esc(r.matchedReading)}</b>`;
   let tip = '';
   if (r.correct && r.lenient === 'tone') tip = `Counted! It sounded like ${heard}; the standard tone is ${standard}.`;
   else if (r.correct && r.lenient === 'accent') tip = `Counted! It sounded like ${heard}, close to the standard ${standard}.`;
+  else if (r.correct && r.lenient === 'forgiving') tip = `Counted! Close enough — it sounded like ${heard} (standard ${standard}).`;
   else if (r.reason === 'tone') tip = 'So close — the sound was right but the tone was different.';
   else if (r.reason === 'accent') tip = `Close — that sounded like ${heard}. Relaxed matching accepts accents like this.`;
+  else if (r.reason === 'forgiving') tip = `Close — that sounded like ${heard}. Forgiving matching accepts beginner pronunciations like this.`;
   return tip ? `<div class="tip" data-testid="tip">${tip}</div>` : '';
 }
 
@@ -545,6 +570,7 @@ function renderPractice() {
   const p = state.practice;
   const c = p.card;
   const r = p.phase === 'feedback' ? p.result : null;
+  const revealed = Boolean(r || p.phase === 'reveal');
   const pct = Math.round((p.answered / p.size) * 100);
   // The view is re-rendered from scratch, so start from the last shown progress and animate to the new one below.
   const shownPct = p.shownPct ?? pct;
@@ -560,10 +586,10 @@ function renderPractice() {
       <div class="card ${r ? (r.correct ? 'correct' : 'wrong') : ''}">
         <div class="hanzi" lang="zh-CN">${esc(c.hanzi)}</div>
         ${
-          r
-            ? `<div class="pinyin">${esc(c.pinyin)}</div>${otherReadings(c)}<div class="meaning">${esc(c.meaning)}</div>
+          revealed
+            ? `<div class="pinyin">${esc(c.pinyin)}</div>${otherReadings(c)}<div class="meaning">${esc(c.meaning)}</div>${exampleWords(c)}
                <button class="listen-btn" data-action="listen" aria-label="Play pronunciation">${ICONS.speaker}</button>
-               <div class="mark ${r.correct ? 'ok' : 'bad'}" data-testid="mark">${r.correct ? ICONS.check : ICONS.cross}</div>`
+               ${r ? `<div class="mark ${r.correct ? 'ok' : 'bad'}" data-testid="mark">${r.correct ? ICONS.check : ICONS.cross}</div>` : ''}`
             : ''
         }
       </div>
@@ -667,7 +693,27 @@ const actions = {
   exit: () => exitPractice(),
   speak: () => startListeningTurn(),
   listen: () => {
-    if (state.practice?.phase === 'feedback') speakChinese(state.practice.card.hanzi);
+    if (state.practice?.phase === 'feedback' || state.practice?.phase === 'reveal') {
+      speakChinese(state.practice.card.hanzi);
+    }
+  },
+  reveal: () => {
+    const p = state.practice;
+    if (!p || p.phase !== 'ready' || !p.card) return;
+    unlockAudio();
+    p.phase = 'reveal';
+    renderPractice();
+    speakChinese(p.card.hanzi);
+  },
+  'self-ok': () => {
+    if (state.practice?.phase !== 'reveal') return;
+    unlockAudio();
+    submitAnswer({ selfAssessed: true, correct: true });
+  },
+  'self-miss': () => {
+    if (state.practice?.phase !== 'reveal') return;
+    unlockAudio();
+    submitAnswer({ selfAssessed: true, correct: false });
   },
   skip: () => {
     if (state.practice?.phase !== 'ready') return;

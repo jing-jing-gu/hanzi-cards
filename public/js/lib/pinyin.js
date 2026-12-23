@@ -67,3 +67,21 @@ export function accentKey(base) {
     .replace(/^f/, 'h')
     .replace(/([aei])ng$/, '$1n');
 }
+
+/**
+ * Collapse broader learner/child confusions on top of accentKey:
+ *   - aspiration pairs: b/p, d/t, g/k, z/c (and zh/ch via accentKey)
+ *   - palatal vs sibilant/retroflex: j/q -> z, x -> s
+ *   - ü -> u (e.g. nv/nu, lv/lu), uo -> o, er -> e
+ */
+export function forgivingKey(base) {
+  return accentKey(base)
+    .replace(/^p/, 'b')
+    .replace(/^t/, 'd')
+    .replace(/^k/, 'g')
+    .replace(/^[cjq]/, 'z')
+    .replace(/^x/, 's')
+    .replace(/v/g, 'u')
+    .replace(/uo$/, 'o')
+    .replace(/^er$/, 'e');
+}

@@ -1,5 +1,5 @@
 import { pinyin } from 'pinyin-pro';
-import { accentKey, parseSyllable } from './pinyin.js';
+import { accentKey, forgivingKey, parseSyllable } from './pinyin.js';
 
 const HAN = /\p{Script=Han}/u;
 const DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
@@ -8,16 +8,22 @@ const MAX_CANDIDATE_LENGTH = 100;
 
 /**
  * How forgiving matching is:
- * - strict:  same sound and same tone
- * - normal:  same sound, any tone
- * - relaxed: any tone, and common accent mergers count too (see accentKey)
+ * - strict:    same sound and same tone
+ * - normal:    same sound, any tone
+ * - relaxed:   any tone, and common accent mergers count too (see accentKey)
+ * - forgiving: even looser for children and foreign learners (see forgivingKey)
  */
-export const STRICTNESS_LEVELS = ['strict', 'normal', 'relaxed'];
-export const DEFAULT_STRICTNESS = 'relaxed';
+export const STRICTNESS_LEVELS = ['strict', 'normal', 'relaxed', 'forgiving'];
+export const DEFAULT_STRICTNESS = 'forgiving';
 
 // Match ranks, best first. A rank is allowed when it is <= the level's limit.
-const RANK = { exact: 0, homophone: 1, tone: 2, accent: 3 };
-const LIMIT = { strict: RANK.homophone, normal: RANK.tone, relaxed: RANK.accent };
+const RANK = { exact: 0, homophone: 1, tone: 2, accent: 3, forgiving: 4 };
+const LIMIT = {
+  strict: RANK.homophone,
+  normal: RANK.tone,
+  relaxed: RANK.accent,
+  forgiving: RANK.forgiving,
+};
 
 export function normalizeStrictness(value) {
   return STRICTNESS_LEVELS.includes(value) ? value : DEFAULT_STRICTNESS;
@@ -53,6 +59,8 @@ function bestMatch(target, raw) {
           rank = reading.syllable.tone === t.syllable.tone ? RANK.homophone : RANK.tone;
         } else if (accentKey(reading.syllable.base) === accentKey(t.syllable.base)) {
           rank = RANK.accent;
+        } else if (forgivingKey(reading.syllable.base) === forgivingKey(t.syllable.base)) {
+          rank = RANK.forgiving;
         }
         if (rank !== null && (!best || rank < best.rank)) {
           best = { rank, heardSyllable: reading.text, matchedReading: t.text };
@@ -75,7 +83,7 @@ export function toPinyin(text) {
  * passes if it contains a homophone of any of the character's standard
  * readings (`character.readings`, falling back to `character.pinyin`), within
  * the chosen `strictness`. The strictest available match wins, and
- * `lenient` ('tone' | 'accent' | null) says whether the pass relied on leniency.
+ * `lenient` ('tone' | 'accent' | 'forgiving' | null) says whether the pass relied on leniency.
  */
 export function checkPronunciation(character, candidates, { strictness = DEFAULT_STRICTNESS } = {}) {
   const level = normalizeStrictness(strictness);
@@ -107,7 +115,14 @@ export function checkPronunciation(character, candidates, { strictness = DEFAULT
     return {
       correct: true,
       matchType: best.rank === RANK.exact ? 'exact' : 'homophone',
-      lenient: best.rank === RANK.tone ? 'tone' : best.rank === RANK.accent ? 'accent' : null,
+      lenient:
+        best.rank === RANK.tone
+          ? 'tone'
+          : best.rank === RANK.accent
+            ? 'accent'
+            : best.rank === RANK.forgiving
+              ? 'forgiving'
+              : null,
       heard: best.candidate,
       heardPinyin: toPinyin(best.candidate),
       heardSyllable: best.heardSyllable ?? null,
@@ -115,6 +130,13 @@ export function checkPronunciation(character, candidates, { strictness = DEFAULT
       reason: null,
     };
   }
-  const reason = best?.rank === RANK.tone ? 'tone' : best?.rank === RANK.accent ? 'accent' : 'mismatch';
+  const reason =
+    best?.rank === RANK.tone
+      ? 'tone'
+      : best?.rank === RANK.accent
+        ? 'accent'
+        : best?.rank === RANK.forgiving
+          ? 'forgiving'
+          : 'mismatch';
   return { ...base, correct: false, matchType: null, reason, heardSyllable: best?.heardSyllable ?? null };
 }
