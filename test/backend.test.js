@@ -59,8 +59,7 @@ describe('accounts', () => {
     assert.doesNotMatch(storage.getItem('hanzi-cards:v1:users'), /secret123/);
 
     await api.logout();
-    assert.equal((await api.me()).user, null);
-    await rejects(api.stats(), 401);
+    assert.equal((await api.me()).user.id, 'local');
     await rejects(api.login('mei', 'nope-nope'), 401);
     await rejects(api.login('ghost', 'secret123'), 401);
     assert.equal((await api.login('MEI', 'secret123')).user.username, 'mei');

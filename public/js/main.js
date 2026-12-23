@@ -104,57 +104,8 @@ function setView(view) {
 
 function deviceNote() {
   return storageIsPersistent
-    ? '🔒 Your account and progress are saved in this browser on this device only.'
-    : '⚠️ This browser is blocking storage, so your account and progress will be lost when you close the tab.';
-}
-
-// ---------------------------------------------------------------------------
-// Auth
-// ---------------------------------------------------------------------------
-
-function renderAuth(mode = 'login', { error = '', username = '' } = {}) {
-  setView('auth');
-  const isLogin = mode === 'login';
-  app.innerHTML = `
-    <main class="auth">
-      <div class="auth-card">
-        <div class="auth-logo" lang="zh-CN">汉字</div>
-        <h1>Hanzi Cards</h1>
-        <p class="muted">Learn Chinese characters by saying them out loud.</p>
-        <div class="tabs" role="tablist">
-          <button class="tab ${isLogin ? 'on' : ''}" role="tab" aria-selected="${isLogin}" data-action="auth-tab" data-mode="login">Log in</button>
-          <button class="tab ${isLogin ? '' : 'on'}" role="tab" aria-selected="${!isLogin}" data-action="auth-tab" data-mode="register">Sign up</button>
-        </div>
-        <form class="auth-form" data-form="auth" data-mode="${mode}" novalidate>
-          <label>Username
-            <input name="username" value="${esc(username)}" autocomplete="username" autocapitalize="off" spellcheck="false" required>
-          </label>
-          <label>Password
-            <input name="password" type="password" autocomplete="${isLogin ? 'current-password' : 'new-password'}" required>
-          </label>
-          ${isLogin ? '' : '<p class="hint">3–32 letters, numbers, dots, dashes or underscores. Password: at least 6 characters.</p>'}
-          <div class="error" role="alert">${esc(error)}</div>
-          <button class="btn btn-primary btn-block" type="submit">${isLogin ? 'Log in' : 'Create account'}</button>
-        </form>
-        <p class="device-note">${deviceNote()}</p>
-      </div>
-    </main>`;
-  app.querySelector(username ? 'input[name=password]' : 'input[name=username]')?.focus();
-}
-
-async function submitAuth(form) {
-  const mode = form.dataset.mode;
-  const username = form.username.value.trim();
-  const password = form.password.value;
-  const button = form.querySelector('button[type=submit]');
-  button.disabled = true;
-  try {
-    const { user } = mode === 'login' ? await api.login(username, password) : await api.register(username, password);
-    state.user = user;
-    await showHome();
-  } catch (err) {
-    renderAuth(mode, { error: err.message, username });
-  }
+    ? '🔒 Progress is saved in this browser on this device.'
+    : '⚠️ This browser is blocking storage, so your progress will be lost when you close the tab.';
 }
 
 // ---------------------------------------------------------------------------
@@ -165,11 +116,6 @@ function topbar() {
   return `
     <header class="topbar">
       <div class="brand"><span class="brand-mark" lang="zh-CN">汉</span> Hanzi Cards</div>
-      <div class="who">
-        <span class="avatar" aria-hidden="true">${esc(state.user.username.slice(0, 1).toUpperCase())}</span>
-        <span class="who-name">${esc(state.user.username)}</span>
-        <button class="btn btn-ghost btn-small" data-action="logout">Log out</button>
-      </div>
     </header>`;
 }
 
@@ -186,8 +132,7 @@ async function showHome() {
   renderHome();
   try {
     state.stats = await api.stats();
-  } catch (err) {
-    if (err.status === 401) return renderAuth('login');
+  } catch {
     state.stats = null;
   }
   if (state.view === 'home') renderHome();
@@ -203,7 +148,7 @@ function renderHome() {
     <main class="home">
       <section class="hero">
         <div class="hero-text">
-          <h1><span lang="zh-CN">你好</span>, ${esc(state.user.username)}!</h1>
+          <h1><span lang="zh-CN">你好</span>!</h1>
           <p>${heroText(t)}</p>
         </div>
         <div class="hero-actions">
@@ -325,7 +270,6 @@ async function startPractice() {
     setView('practice');
     await loadNextCard();
   } catch (err) {
-    if (err.status === 401) return renderAuth('login');
     alert(err.message);
   }
 }
@@ -676,13 +620,6 @@ function renderSummary() {
 // ---------------------------------------------------------------------------
 
 const actions = {
-  'auth-tab': (el) => renderAuth(el.dataset.mode, { username: app.querySelector('input[name=username]')?.value ?? '' }),
-  logout: async () => {
-    await api.logout().catch(() => {});
-    state.user = null;
-    state.stats = null;
-    renderAuth('login');
-  },
   size: (el) => {
     state.sessionSize = Number(el.dataset.size);
     localStorage.setItem('hz.size', String(state.sessionSize));
@@ -743,12 +680,6 @@ app.addEventListener('change', (event) => {
   }
 });
 
-app.addEventListener('submit', (event) => {
-  event.preventDefault();
-  const form = event.target;
-  if (form.dataset.form === 'auth') submitAuth(form);
-});
-
 document.addEventListener('keydown', (event) => {
   if (state.view !== 'practice' || event.target.matches('input, textarea')) return;
   const p = state.practice;
@@ -767,10 +698,9 @@ async function boot() {
     const { user } = await api.me();
     state.user = user;
   } catch {
-    state.user = null;
+    state.user = { id: 'local', username: 'Learner' };
   }
-  if (state.user) await showHome();
-  else renderAuth('login');
+  await showHome();
 }
 
 boot();

@@ -141,16 +141,16 @@ export function createBackend({ storage = createMemoryStorage(), now = () => Dat
 
   const users = () => read(keys.users, {});
 
+  const LOCAL_USER = { id: 'local', username: 'Learner' };
+
   function currentUser() {
     const id = storage.getItem(keys.current);
     const user = id ? Object.values(users()).find((u) => u.id === id) : null;
-    return user ? { id: user.id, username: user.username } : null;
+    return user ? { id: user.id, username: user.username } : LOCAL_USER;
   }
 
   function requireUser() {
-    const user = currentUser();
-    if (!user) throw new ApiError(401, 'Please log in.');
-    return user;
+    return currentUser();
   }
 
   // All of a user's data lives in one JSON document; every call reads it fresh,
