@@ -376,22 +376,28 @@ export function createBackend({ storage = createMemoryStorage(), now = () => Dat
       }
 
       let marked = 0;
-      for (let i = 0; i < target; i++) {
+      for (let i = 0; i < DECK.length; i++) {
         const ch = DECK[i];
-        if (data.progress[ch.id]?.attempts > 0) continue;
-        const ratio = target > 0 ? i / target : 0;
-        const box = ratio < 0.4 ? 7 : ratio < 0.75 ? 6 : MASTERED_BOX;
-        data.progress[ch.id] = {
-          box,
-          attempts: 1,
-          correct: 1,
-          incorrect: 0,
-          streak: 1,
-          last_result: 1,
-          last_seen: t,
-          next_due: t + BOX_INTERVALS[box],
-        };
-        marked += 1;
+        const prev = data.progress[ch.id];
+        if (i < target) {
+          if (prev?.attempts > 0 && !prev.placed) continue;
+          const ratio = target > 0 ? i / target : 0;
+          const box = ratio < 0.4 ? 7 : ratio < 0.75 ? 6 : MASTERED_BOX;
+          data.progress[ch.id] = {
+            box,
+            attempts: 1,
+            correct: 1,
+            incorrect: 0,
+            streak: 1,
+            last_result: 1,
+            last_seen: t,
+            next_due: t + BOX_INTERVALS[box],
+            placed: true,
+          };
+          marked += 1;
+        } else if (prev?.placed) {
+          delete data.progress[ch.id];
+        }
       }
 
       save(user.id, data);
