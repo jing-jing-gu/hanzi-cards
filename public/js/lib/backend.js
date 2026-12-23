@@ -3,7 +3,7 @@
 // the UI used to call over HTTP, so errors carry an HTTP-like `status`.
 import { checkPronunciation } from './checker.js';
 import { CHARACTERS } from './characters.js';
-import { MASTERED_BOX, RECENT_WINDOW, applyResult, pickNext } from './scheduler.js';
+import { BOX_INTERVALS, MASTERED_BOX, RECENT_WINDOW, applyResult, pickNext } from './scheduler.js';
 
 const PREFIX = 'hanzi-cards:v1:';
 const USERNAME_RE = /^[A-Za-z0-9_.-]{3,32}$/;
