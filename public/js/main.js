@@ -156,6 +156,7 @@ function renderHome() {
             ${SIZES.map((n) => `<button class="chip ${state.sessionSize === n ? 'on' : ''}" data-action="size" data-size="${n}">${n} cards</button>`).join('')}
           </div>
           <button class="btn btn-primary btn-big" data-action="start">Start practice</button>
+          <button class="btn btn-secondary" data-action="placement">Level check (skip basics)</button>
           <label class="toggle">
             <span>Matching</span>
             <select data-setting="strictness" aria-label="Pronunciation matching">
@@ -251,11 +252,38 @@ function charactersPanel(s) {
 // Practice session
 // ---------------------------------------------------------------------------
 
+const PLACEMENT_STEPS = 10;
+
+async function startPlacement() {
+  unlockAudio();
+  state.practice = {
+    mode: 'placement',
+    id: null,
+    size: PLACEMENT_STEPS,
+    answered: 0,
+    correct: 0,
+    low: 0,
+    high: 2999,
+    index: 0,
+    total: 3000,
+    results: [],
+    card: null,
+    phase: 'loading',
+    result: null,
+    message: '',
+    blocked: false,
+    listener: null,
+  };
+  setView('practice');
+  await loadNextCard();
+}
+
 async function startPractice() {
   unlockAudio();
   try {
     const { session } = await api.startSession(state.sessionSize);
     state.practice = {
+      mode: 'practice',
       id: session.id,
       size: session.size,
       answered: 0,
@@ -281,6 +309,21 @@ async function loadNextCard() {
   p.result = null;
   p.message = '';
   renderPractice();
+  if (p.mode === 'placement') {
+    if (p.answered >= p.size || p.low > p.high) {
+      const placed = await api.applyPlacement({ levelIndex: p.low, results: p.results });
+      if (state.practice !== p) return;
+      renderPlacementSummary(placed, p.total);
+      playComplete();
+      return;
+    }
+    const index = Math.floor((p.low + p.high) / 2);
+    const data = await api.placementCard(index);
+    if (state.practice !== p) return;
+    Object.assign(p, { index: data.index, total: data.total, card: data.card, phase: 'ready' });
+    renderPractice();
+    return;
+  }
   const data = await api.next(p.id);
   if (state.practice !== p) return;
   if (data.done) {
@@ -329,7 +372,9 @@ async function startListeningTurn() {
     turn.checking = true;
     const transcripts = turn.heard;
     try {
-      const res = await api.check(p.id, { charId: card.id, transcripts, strictness: state.strictness });
+      const res = p.mode === 'placement'
+        ? await api.checkCharacter(card.id, { transcripts, strictness: state.strictness })
+        : await api.check(p.id, { charId: card.id, transcripts, strictness: state.strictness });
       if (res.correct) conclude({ transcripts });
     } catch {
       // ignore transient errors; the deadline still concludes the turn
@@ -380,6 +425,38 @@ async function submitAnswer(payload) {
   const card = p.card;
   p.phase = 'checking';
   renderPractice();
+  if (p.mode === 'placement') {
+    let result;
+    if (payload.skipped) {
+      result = { correct: false, matchType: 'skipped', heard: '', heardPinyin: '', reason: 'skipped' };
+    } else if (payload.selfAssessed) {
+      const correct = Boolean(payload.correct);
+      result = { correct, matchType: 'self', heard: '', heardPinyin: '', reason: correct ? null : 'self' };
+    } else if (!payload.transcripts?.length) {
+      result = { correct: false, matchType: 'timeout', heard: '', heardPinyin: '', reason: 'timeout' };
+    } else {
+      result = await api.checkCharacter(card.id, { transcripts: payload.transcripts, strictness: state.strictness });
+      if (payload.timedOut && !result.correct) result.timedOut = true;
+    }
+    if (state.practice !== p) return;
+    if (result.correct) p.low = p.index + 1;
+    else p.high = p.index - 1;
+    p.results.push({ charId: card.id, correct: result.correct });
+    Object.assign(p, {
+      phase: 'feedback',
+      result,
+      answered: p.answered + 1,
+      correct: p.correct + (result.correct ? 1 : 0),
+      praise: PRAISE[Math.floor(Math.random() * PRAISE.length)],
+    });
+    renderPractice();
+    if (result.correct) await playPass();
+    else {
+      await playFail();
+      if (state.practice === p) await speakChinese(card.hanzi);
+    }
+    return;
+  }
   let data;
   try {
     data = await api.answer(p.id, { charId: card.id, strictness: state.strictness, ...payload });
@@ -522,10 +599,15 @@ function renderPractice() {
 
   let body = '<div class="spinner" aria-label="Loading"></div>';
   if (c) {
+    const badge = p.mode === 'placement'
+      ? `<span class="badge">Level check · #${p.index + 1}</span>`
+      : c.isNew
+        ? '<span class="badge new">New character</span>'
+        : `<span class="badge">${levelLabel(c.box)} ${levelDots(c.box)}</span>`;
     body = `
       <div class="prompt">
-        ${c.isNew ? '<span class="badge new">New character</span>' : `<span class="badge">${levelLabel(c.box)} ${levelDots(c.box)}</span>`}
-        <h2>Say this character</h2>
+        ${badge}
+        <h2>${p.mode === 'placement' ? 'Can you say this character?' : 'Say this character'}</h2>
       </div>
       <div class="card ${r ? (r.correct ? 'correct' : 'wrong') : ''}">
         <div class="hanzi" lang="zh-CN">${esc(c.hanzi)}</div>
@@ -556,7 +638,7 @@ function renderPractice() {
       ${
         r
           ? feedbackSheet(p)
-          : `<footer class="practice-footer"><button class="btn btn-ghost" data-action="skip" ${p.phase === 'ready' ? '' : 'disabled'}>Skip</button></footer>`
+          : `<footer class="practice-footer"><button class="btn btn-ghost" data-action="skip" ${p.phase === 'ready' ? '' : 'disabled'}>${p.mode === 'placement' ? "Don't know" : 'Skip'}</button></footer>`
       }
     </div>`;
 
@@ -583,6 +665,23 @@ function exitPractice() {
 // ---------------------------------------------------------------------------
 // Summary
 // ---------------------------------------------------------------------------
+
+function renderPlacementSummary(placed, total) {
+  setView('summary');
+  const pct = Math.round((placed.levelIndex / total) * 100);
+  app.innerHTML = `
+    <main class="summary">
+      <div class="summary-card">
+        <div class="summary-score" style="--pct:${pct}"><span>${placed.levelIndex}</span></div>
+        <h1>Level check complete!</h1>
+        <p class="muted">Estimated level: ~${placed.levelIndex} / ${total} characters. ${placed.marked} earlier characters were marked as mastered so practice starts right at your level.</p>
+        <div class="summary-actions">
+          <button class="btn btn-primary" data-action="start">Start practice</button>
+          <button class="btn btn-ghost" data-action="home">Back to home</button>
+        </div>
+      </div>
+    </main>`;
+}
 
 function renderSummary() {
   setView('summary');
@@ -626,6 +725,7 @@ const actions = {
     renderHome();
   },
   start: () => startPractice(),
+  placement: () => startPlacement(),
   home: () => showHome(),
   exit: () => exitPractice(),
   speak: () => startListeningTurn(),

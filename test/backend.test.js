@@ -184,4 +184,19 @@ describe('practice sessions', () => {
     assert.equal(miss.result.matchType, 'self');
     assert.equal(miss.result.reason, 'self');
   });
+
+  it('places a learner with prior knowledge via applyPlacement', async () => {
+    const api = backend();
+    const { card } = await api.placementCard(100);
+    assert.equal(card.hanzi, DECK[100].hanzi);
+    assert.equal((await api.checkCharacter(DECK[0].id, { transcripts: [DECK[0].hanzi] })).correct, true);
+
+    const placed = await api.applyPlacement({ levelIndex: 200, results: [{ charId: DECK[200].id, correct: false }] });
+    assert.equal(placed.levelIndex, 200);
+    assert.equal(placed.marked, 200);
+
+    const { session } = await api.startSession(3);
+    const next = await api.next(session.id);
+    assert.equal(next.card.id, DECK[200].id, 'starts reviewing/continuing around the placed level instead of 一');
+  });
 });

@@ -343,5 +343,59 @@ export function createBackend({ storage = createMemoryStorage(), now = () => Dat
         session: practiceView(practice),
       };
     },
+
+    async placementCard(index) {
+      const user = requireUser();
+      const data = load(user.id);
+      const clamped = Math.max(0, Math.min(DECK.length - 1, Math.floor(Number(index) || 0)));
+      const character = DECK[clamped];
+      return { index: clamped, total: DECK.length, card: cardView(character, data.progress[character.id]) };
+    },
+
+    async checkCharacter(charId, payload = {}) {
+      requireUser();
+      const character = charById.get(charId);
+      if (!character) throw new ApiError(404, 'Character not found.');
+      return checkPronunciation(character, candidatesFrom(payload), { strictness: payload.strictness });
+    },
+
+    async applyPlacement({ levelIndex = 0, results = [] } = {}) {
+      const user = requireUser();
+      const data = load(user.id);
+      const t = now();
+      const target = Math.max(0, Math.min(DECK.length, Math.floor(Number(levelIndex) || 0)));
+
+      for (const item of results) {
+        if (!charById.has(item?.charId)) continue;
+        const next = applyResult(data.progress[item.charId] ?? null, Boolean(item.correct), t);
+        if (item.correct) {
+          next.box = Math.max(next.box, MASTERED_BOX);
+          next.next_due = t + BOX_INTERVALS[next.box];
+        }
+        data.progress[item.charId] = next;
+      }
+
+      let marked = 0;
+      for (let i = 0; i < target; i++) {
+        const ch = DECK[i];
+        if (data.progress[ch.id]?.attempts > 0) continue;
+        const ratio = target > 0 ? i / target : 0;
+        const box = ratio < 0.4 ? 7 : ratio < 0.75 ? 6 : MASTERED_BOX;
+        data.progress[ch.id] = {
+          box,
+          attempts: 1,
+          correct: 1,
+          incorrect: 0,
+          streak: 1,
+          last_result: 1,
+          last_seen: t,
+          next_due: t + BOX_INTERVALS[box],
+        };
+        marked += 1;
+      }
+
+      save(user.id, data);
+      return { levelIndex: target, marked };
+    },
   };
 }
