@@ -265,6 +265,8 @@ async function startPlacement() {
     index: 1500,
     step: 750,
     lastCorrect: null,
+    finishedEarly: false,
+    seen: new Set(),
     total: 3000,
     results: [],
     card: null,
@@ -310,7 +312,7 @@ async function loadNextCard() {
   p.message = '';
   renderPractice();
   if (p.mode === 'placement') {
-    if (p.answered >= p.size) {
+    if (p.answered >= p.size || p.finishedEarly) {
       const levelIndex = p.index >= p.total - 1 && p.lastCorrect ? p.total : p.index;
       const placed = await api.applyPlacement({ levelIndex, results: p.results });
       if (state.practice !== p) return;
@@ -318,6 +320,13 @@ async function loadNextCard() {
       playComplete();
       return;
     }
+    if (p.seen.has(p.index)) {
+      for (let d = 1; d < p.total; d++) {
+        if (p.index - d >= 0 && !p.seen.has(p.index - d)) { p.index -= d; break; }
+        if (p.index + d < p.total && !p.seen.has(p.index + d)) { p.index += d; break; }
+      }
+    }
+    p.seen.add(p.index);
     const data = await api.placementCard(p.index);
     if (state.practice !== p) return;
     Object.assign(p, { index: data.index, total: data.total, card: data.card, phase: 'ready' });
@@ -443,9 +452,13 @@ async function submitAnswer(payload) {
       p.step = Math.max(50, Math.round(p.step * 0.5));
     }
     p.lastCorrect = result.correct;
-    p.index = result.correct
-      ? Math.min(p.total - 1, p.index + p.step)
-      : Math.max(0, p.index - p.step);
+    if ((p.index >= p.total - 1 && result.correct) || (p.index === 0 && !result.correct)) {
+      p.finishedEarly = true;
+    } else {
+      p.index = result.correct
+        ? Math.min(p.total - 1, p.index + p.step)
+        : Math.max(0, p.index - p.step);
+    }
     p.results.push({ charId: card.id, correct: result.correct });
     Object.assign(p, {
       phase: 'feedback',
