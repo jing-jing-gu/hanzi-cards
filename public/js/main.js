@@ -252,7 +252,7 @@ function charactersPanel(s) {
 // Practice session
 // ---------------------------------------------------------------------------
 
-const PLACEMENT_STEPS = 10;
+const PLACEMENT_STEPS = 20;
 
 async function startPlacement() {
   unlockAudio();
@@ -262,11 +262,11 @@ async function startPlacement() {
     size: PLACEMENT_STEPS,
     answered: 0,
     correct: 0,
-    index: 1500,
-    step: 750,
+    target: 1200,
+    step: 600,
     lastCorrect: null,
-    finishedEarly: false,
     seen: new Set(),
+    index: 1200,
     total: 3000,
     results: [],
     card: null,
@@ -312,21 +312,31 @@ async function loadNextCard() {
   p.message = '';
   renderPractice();
   if (p.mode === 'placement') {
-    if (p.answered >= p.size || p.finishedEarly) {
-      const levelIndex = p.index >= p.total - 1 && p.lastCorrect ? p.total : p.index;
+    if (p.answered >= p.size) {
+      const tail = p.results.slice(-10);
+      const avg = Math.round(tail.reduce((sum, item) => sum + item.index, 0) / Math.max(1, tail.length));
+      const levelIndex = p.correct === p.size ? p.total : p.correct === 0 ? 0 : avg;
       const placed = await api.applyPlacement({ levelIndex, results: p.results });
       if (state.practice !== p) return;
       renderPlacementSummary(placed, p.total);
       playComplete();
       return;
     }
-    if (p.seen.has(p.index)) {
+    const lo = Math.max(0, p.target - 75);
+    const hi = Math.min(p.total - 1, p.target + 75);
+    const pool = [];
+    for (let i = lo; i <= hi; i++) {
+      if (!p.seen.has(i)) pool.push(i);
+    }
+    let pick = pool.length ? pool[Math.floor(Math.random() * pool.length)] : p.target;
+    if (p.seen.has(pick)) {
       for (let d = 1; d < p.total; d++) {
-        if (p.index - d >= 0 && !p.seen.has(p.index - d)) { p.index -= d; break; }
-        if (p.index + d < p.total && !p.seen.has(p.index + d)) { p.index += d; break; }
+        if (pick - d >= 0 && !p.seen.has(pick - d)) { pick -= d; break; }
+        if (pick + d < p.total && !p.seen.has(pick + d)) { pick += d; break; }
       }
     }
-    p.seen.add(p.index);
+    p.index = pick;
+    p.seen.add(pick);
     const data = await api.placementCard(p.index);
     if (state.practice !== p) return;
     Object.assign(p, { index: data.index, total: data.total, card: data.card, phase: 'ready' });
@@ -449,17 +459,13 @@ async function submitAnswer(payload) {
     }
     if (state.practice !== p) return;
     if (p.lastCorrect !== null && p.lastCorrect !== result.correct) {
-      p.step = Math.max(50, Math.round(p.step * 0.5));
+      p.step = Math.max(60, Math.round(p.step * 0.6));
     }
     p.lastCorrect = result.correct;
-    if ((p.index >= p.total - 1 && result.correct) || (p.index === 0 && !result.correct)) {
-      p.finishedEarly = true;
-    } else {
-      p.index = result.correct
-        ? Math.min(p.total - 1, p.index + p.step)
-        : Math.max(0, p.index - p.step);
-    }
-    p.results.push({ charId: card.id, correct: result.correct });
+    p.target = result.correct
+      ? Math.min(p.total - 1, p.target + p.step)
+      : Math.max(0, p.target - p.step);
+    p.results.push({ charId: card.id, index: p.index, correct: result.correct });
     Object.assign(p, {
       phase: 'feedback',
       result,
